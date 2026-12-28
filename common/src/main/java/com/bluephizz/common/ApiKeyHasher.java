@@ -29,9 +29,14 @@ public final class ApiKeyHasher {
         if (a == null || b == null) {
             return false;
         }
-        return MessageDigest.isEqual(
-                a.getBytes(StandardCharsets.UTF_8),
-                b.getBytes(StandardCharsets.UTF_8)
-        );
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashA = digest.digest(a.getBytes(StandardCharsets.UTF_8));
+            digest.reset();
+            byte[] hashB = digest.digest(b.getBytes(StandardCharsets.UTF_8));
+            return MessageDigest.isEqual(hashA, hashB);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 }
