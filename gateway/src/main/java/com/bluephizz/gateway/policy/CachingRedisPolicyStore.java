@@ -11,8 +11,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -37,10 +37,8 @@ public class CachingRedisPolicyStore implements PolicyStore {
     private final Cache<String, Boolean> unknownKeyCache;
     private final Cache<String, Boolean> unknownTenantCache;
 
-    private final AtomicReference<java.util.concurrent.ConcurrentHashMap<String, TenantSnapshot>> latestTenants =
-            new AtomicReference<>(new java.util.concurrent.ConcurrentHashMap<>());
-    private final java.util.concurrent.ConcurrentHashMap<String, ApiKeyEntry> latestKeys =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TenantSnapshot> latestTenants = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ApiKeyEntry> latestKeys = new ConcurrentHashMap<>();
 
     public CachingRedisPolicyStore(
             ReactiveStringRedisTemplate redisTemplate,
@@ -207,28 +205,36 @@ public class CachingRedisPolicyStore implements PolicyStore {
                 .toFuture();
     }
 
-    private TenantSnapshot mergeTenant(String tenantId, TenantSnapshot current, TenantSnapshot incoming) {
+    TenantSnapshot mergeTenant(String tenantId, TenantSnapshot current, TenantSnapshot incoming) {
         unknownTenantCache.invalidate(tenantId);
-        TenantSnapshot prev = current != null ? current : latestTenants.get().get(tenantId);
-        if (prev != null && incoming.snapshotVersion() < prev.snapshotVersion()) {
-            log.debug("Ignoring stale tenant snapshot for {} (incoming={}, cached={})",
-                    tenantId, incoming.snapshotVersion(), prev.snapshotVersion());
-            return prev;
-        }
-        latestTenants.get().put(tenantId, incoming);
-        return incoming;
+        return latestTenants.compute(tenantId, (id, existing) -> {
+            TenantSnapshot prev = existing;
+            if (current != null && (prev == null || current.snapshotVersion() > prev.snapshotVersion())) {
+                prev = current;
+            }
+            if (prev != null && incoming.snapshotVersion() < prev.snapshotVersion()) {
+                log.debug("Ignoring stale tenant snapshot for {} (incoming={}, cached={})",
+                        tenantId, incoming.snapshotVersion(), prev.snapshotVersion());
+                return prev;
+            }
+            return incoming;
+        });
     }
 
-    private ApiKeyEntry mergeKey(String keyHash, ApiKeyEntry current, ApiKeyEntry incoming) {
+    ApiKeyEntry mergeKey(String keyHash, ApiKeyEntry current, ApiKeyEntry incoming) {
         unknownKeyCache.invalidate(keyHash);
-        ApiKeyEntry prev = current != null ? current : latestKeys.get(keyHash);
-        if (prev != null && incoming.version() < prev.version()) {
-            log.debug("Ignoring stale API key entry (incoming={}, cached={})",
-                    incoming.version(), prev.version());
-            return prev;
-        }
-        latestKeys.put(keyHash, incoming);
-        return incoming;
+        return latestKeys.compute(keyHash, (hash, existing) -> {
+            ApiKeyEntry prev = existing;
+            if (current != null && (prev == null || current.version() > prev.version())) {
+                prev = current;
+            }
+            if (prev != null && incoming.version() < prev.version()) {
+                log.debug("Ignoring stale API key entry (incoming={}, cached={})",
+                        incoming.version(), prev.version());
+                return prev;
+            }
+            return incoming;
+        });
     }
 
     private <T> T parse(String json, Class<T> type) {
