@@ -19,6 +19,7 @@ import reactor.netty.http.server.HttpServer;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+                "gateway.redis.enabled=false",
                 "gateway.pre-auth-ip-limit.enabled=true",
                 "gateway.pre-auth-ip-limit.algorithm=SLIDING_WINDOW_LOG",
                 "gateway.pre-auth-ip-limit.window-ms=60000",

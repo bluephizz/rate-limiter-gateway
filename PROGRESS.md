@@ -1,7 +1,21 @@
 # Progress
 
 ## Current Phase
-Phase 1: Identity and static limits (DONE — tagged `phase-1`)
+Phase 2: Lua limiters (DONE — tagged `phase-2`)
+
+## Phase 2 Gate Results
+### Done when
+- [x] Against real Redis (Testcontainers `redis:7.4-alpine`), 500 concurrent requests on a limit of 100 allow exactly 100 for sliding window log (long window) and token bucket (negligible refill).
+- [x] A request denied by one tier consumes nothing from other tiers (`deniedByOneTierConsumesNothingFromOtherTiers`).
+- [x] Token bucket refill and sliding window boundaries are tested (`tokenBucketRefillsOverTime`, `slidingWindowExpiresOldEntriesAtWindowBoundary`).
+- [x] Two gateway limiter instances sharing Redis together allow exactly 100 out of 500 concurrent (`twoInstancesTogetherAllowExactly100OutOf500Concurrent`).
+- [x] Concurrency tests pass 5 runs in a row (`RedisLuaRateLimiterIntegrationTest` run 5/5 PASSED).
+- [x] `./mvnw clean verify -o` — `BUILD SUCCESS` (17.468 s, 22 tests run, 0 failures/errors/skipped).
+
+### Contracts touched
+- Section 3 (Responses): `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`.
+- Section 4 (Algorithms): `redis.call('TIME')`, token bucket hash `{tokens, lastRefillMicros}` + TTL ~2x full refill, sliding window log sorted set + `ZREMRANGEBYSCORE`/`ZCARD`/`ZADD` + TTL = window + cap 10,000, combined two-pass script returning `{allowed, limit, remaining, resetMs, retryAfterMs, deniedRule}`.
+- ADR 001: `resetMs` definitions, most restrictive tie-break, worst `retryAfterMs` on denial.
 
 ## Phase 1 Gate Results
 ### Done when
