@@ -50,4 +50,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      instance: ${GATEWAY_INSTANCE_ID:gateway-local}

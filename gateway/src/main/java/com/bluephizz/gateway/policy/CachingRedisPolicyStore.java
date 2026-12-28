@@ -30,6 +30,7 @@ public class CachingRedisPolicyStore implements PolicyStore {
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final Duration commandTimeout;
 
     private final AsyncLoadingCache<String, TenantSnapshot> tenantCache;
     private final AsyncLoadingCache<String, ApiKeyEntry> keyCache;
@@ -48,8 +49,20 @@ public class CachingRedisPolicyStore implements PolicyStore {
             Duration unknownKeyTtl,
             long unknownKeyMaxSize
     ) {
+        this(redisTemplate, objectMapper, refreshAfterWrite, unknownKeyTtl, unknownKeyMaxSize, Duration.ofMillis(50));
+    }
+
+    public CachingRedisPolicyStore(
+            ReactiveStringRedisTemplate redisTemplate,
+            ObjectMapper objectMapper,
+            Duration refreshAfterWrite,
+            Duration unknownKeyTtl,
+            long unknownKeyMaxSize,
+            Duration commandTimeout
+    ) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.commandTimeout = commandTimeout;
 
         this.unknownKeyCache = Caffeine.newBuilder()
                 .expireAfterWrite(unknownKeyTtl)
@@ -62,6 +75,7 @@ public class CachingRedisPolicyStore implements PolicyStore {
 
         this.tenantCache = Caffeine.newBuilder()
                 .refreshAfterWrite(refreshAfterWrite)
+                .recordStats()
                 .buildAsync(new AsyncCacheLoader<String, TenantSnapshot>() {
                     @Override
                     public CompletableFuture<TenantSnapshot> asyncLoad(String tenantId, Executor executor) {
@@ -83,6 +97,7 @@ public class CachingRedisPolicyStore implements PolicyStore {
 
         this.keyCache = Caffeine.newBuilder()
                 .refreshAfterWrite(refreshAfterWrite)
+                .recordStats()
                 .buildAsync(new AsyncCacheLoader<String, ApiKeyEntry>() {
                     @Override
                     public CompletableFuture<ApiKeyEntry> asyncLoad(String keyHash, Executor executor) {
@@ -163,6 +178,7 @@ public class CachingRedisPolicyStore implements PolicyStore {
     private CompletableFuture<TenantSnapshot> loadTenantFromRedis(String tenantId, TenantSnapshot current) {
         return redisTemplate.opsForValue()
                 .get(ConfigChangedEvent.tenantKey(tenantId))
+                .timeout(commandTimeout)
                 .map(json -> parse(json, TenantSnapshot.class))
                 .map(incoming -> mergeTenant(tenantId, current, incoming))
                 .switchIfEmpty(Mono.defer(() -> {
@@ -178,6 +194,7 @@ public class CachingRedisPolicyStore implements PolicyStore {
     private CompletableFuture<ApiKeyEntry> loadApiKeyFromRedis(String keyHash, ApiKeyEntry current) {
         return redisTemplate.opsForValue()
                 .get(ConfigChangedEvent.apiKeyKey(keyHash))
+                .timeout(commandTimeout)
                 .map(json -> parse(json, ApiKeyEntry.class))
                 .map(incoming -> mergeKey(keyHash, current, incoming))
                 .switchIfEmpty(Mono.defer(() -> {

@@ -9,6 +9,7 @@ import com.bluephizz.gateway.limiter.RateLimitDecision;
 import com.bluephizz.gateway.limiter.RateLimitRule;
 import com.bluephizz.gateway.limiter.RateLimiter;
 import com.bluephizz.gateway.limiter.RateLimiterUnavailableException;
+import com.bluephizz.gateway.metrics.RateLimiterMetrics;
 import com.bluephizz.gateway.policy.PolicyStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,19 +45,22 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
     private final RateLimiter rateLimiter;
     private final ClientIpResolver clientIpResolver;
     private final ProblemResponseWriter problemWriter;
+    private final RateLimiterMetrics metrics;
 
     public RateLimitGlobalFilter(
             GatewayProperties properties,
             PolicyStore policyStore,
             RateLimiter rateLimiter,
             ClientIpResolver clientIpResolver,
-            ProblemResponseWriter problemWriter
+            ProblemResponseWriter problemWriter,
+            RateLimiterMetrics metrics
     ) {
         this.properties = properties;
         this.policyStore = policyStore;
         this.rateLimiter = rateLimiter;
         this.clientIpResolver = clientIpResolver;
         this.problemWriter = problemWriter;
+        this.metrics = metrics;
     }
 
     @Override
@@ -179,19 +183,33 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
 
         return rateLimiter.check(applicable)
                 .flatMap(decision -> {
+                    String algLabel = primaryAlgorithm(applicable);
+                    String routeLabel = routeId != null ? routeId : "unknown";
                     if (!decision.allowed()) {
+                        metrics.recordDecision("denied", routeLabel, algLabel);
                         return writeTooManyRequests(sanitizedExchange, decision);
                     }
                     HttpHeaders respHeaders = sanitizedExchange.getResponse().getHeaders();
                     if (decision.degraded() || alreadyDegraded) {
+                        metrics.recordDecision("degraded", routeLabel, algLabel);
                         respHeaders.set(HEADER_STATUS, "degraded");
-                    } else if (decision.limit() > 0) {
-                        respHeaders.set(HEADER_LIMIT, String.valueOf(decision.limit()));
-                        respHeaders.set(HEADER_REMAINING, String.valueOf(decision.remaining()));
-                        respHeaders.set(HEADER_RESET, String.valueOf(decision.resetSeconds()));
+                    } else {
+                        metrics.recordDecision("allowed", routeLabel, algLabel);
+                        if (decision.limit() > 0) {
+                            respHeaders.set(HEADER_LIMIT, String.valueOf(decision.limit()));
+                            respHeaders.set(HEADER_REMAINING, String.valueOf(decision.remaining()));
+                            respHeaders.set(HEADER_RESET, String.valueOf(decision.resetSeconds()));
+                        }
                     }
                     return chain.filter(sanitizedExchange);
                 });
+    }
+
+    private String primaryAlgorithm(List<RateLimitRule> rules) {
+        if (rules.size() == 1) {
+            return rules.get(0).algorithm().name();
+        }
+        return "COMBINED";
     }
 
     private RateLimitRule buildStaticRule(String key, GatewayProperties.StaticRuleConfig cfg) {

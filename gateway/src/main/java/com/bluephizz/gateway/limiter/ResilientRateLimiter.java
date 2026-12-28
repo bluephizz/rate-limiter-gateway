@@ -1,6 +1,7 @@
 package com.bluephizz.gateway.limiter;
 
 import com.bluephizz.common.FailureMode;
+import com.bluephizz.gateway.metrics.RateLimiterMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
 import java.time.Duration;
@@ -22,6 +23,7 @@ public class ResilientRateLimiter implements RateLimiter {
     private final CircuitBreaker circuitBreaker;
     private final Duration timeout;
     private final FailureMode defaultFailureMode;
+    private final RateLimiterMetrics metrics;
     private final LongAdder bypassedRequests = new LongAdder();
 
     public ResilientRateLimiter(
@@ -30,10 +32,25 @@ public class ResilientRateLimiter implements RateLimiter {
             Duration timeout,
             FailureMode defaultFailureMode
     ) {
+        this(delegate, circuitBreaker, timeout, defaultFailureMode, null);
+    }
+
+    public ResilientRateLimiter(
+            RateLimiter delegate,
+            CircuitBreaker circuitBreaker,
+            Duration timeout,
+            FailureMode defaultFailureMode,
+            RateLimiterMetrics metrics
+    ) {
         this.delegate = delegate;
         this.circuitBreaker = circuitBreaker;
         this.timeout = timeout;
         this.defaultFailureMode = defaultFailureMode != null ? defaultFailureMode : FailureMode.FAIL_OPEN;
+        this.metrics = metrics;
+
+        if (this.metrics != null) {
+            this.metrics.bindCircuitBreaker(circuitBreaker);
+        }
 
         this.circuitBreaker.getEventPublisher()
                 .onStateTransition(event -> log.warn(
@@ -48,10 +65,22 @@ public class ResilientRateLimiter implements RateLimiter {
             return Mono.just(RateLimitDecision.allowUnlimited());
         }
         FailureMode effectiveMode = resolveEffectiveFailureMode(rules);
+        long startNanos = System.nanoTime();
         return delegate.check(rules)
                 .timeout(timeout)
                 .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
-                .onErrorResume(ex -> handleFailure(effectiveMode, ex));
+                .doOnNext(d -> {
+                    if (metrics != null) {
+                        metrics.recordCheckDuration(System.nanoTime() - startNanos, d.allowed() ? "allowed" : "denied");
+                    }
+                })
+                .onErrorResume(ex -> {
+                    if (metrics != null) {
+                        metrics.recordCheckDuration(System.nanoTime() - startNanos,
+                                effectiveMode == FailureMode.FAIL_CLOSED ? "error" : "degraded");
+                    }
+                    return handleFailure(effectiveMode, ex);
+                });
     }
 
     private Mono<RateLimitDecision> handleFailure(FailureMode effectiveMode, Throwable ex) {
@@ -60,6 +89,9 @@ public class ResilientRateLimiter implements RateLimiter {
             return Mono.error(new RateLimiterUnavailableException("Rate limiter unavailable", ex));
         }
         bypassedRequests.increment();
+        if (metrics != null) {
+            metrics.recordBypassed();
+        }
         log.warn("Rate limiter unavailable (fail-open, bypassing): {}", ex.toString());
         return Mono.just(RateLimitDecision.degradedAllow());
     }

@@ -1,7 +1,22 @@
 # Progress
 
 ## Current Phase
-Phase 4: Resilience (DONE — tagged `phase-4`)
+Phase 5: Observability (DONE — tagged `phase-5`)
+
+## Phase 5 Gate Results
+### Done when
+- [x] Gateway `/actuator/prometheus` exposes `ratelimiter_decisions_total`, `ratelimiter_check_duration_seconds` histogram, `ratelimiter_circuit_breaker_state`, `ratelimiter_bypassed_total`, and `ratelimiter_cache_hit_rate` with bounded labels (`RateLimiterMetricsTest`).
+- [x] Fresh `docker compose -f infra/compose.yaml up --build -d --wait` (with `name: rate-limiter-gateway` and configurable host ports; tested with `GATEWAY_PORT=18080` due to unrelated container on `8080`) reports both `gateway-1:8080/actuator/prometheus` and `gateway-2:8080/actuator/prometheus` as `"health":"up"` in Prometheus.
+- [x] Grafana `GET /api/dashboards/uid/rate-limiter-gateway` returns the file-provisioned dashboard `"Rate Limiter Gateway"` with all 5 panels.
+- [x] `./mvnw clean verify -o` — `BUILD SUCCESS` (30.340 s, 30 tests run, 0 failures/errors/skipped).
+
+### Fixes made during Phase 5 verification
+- Added explicit `name: rate-limiter-gateway` to `infra/compose.yaml` to avoid colliding with unrelated `infra-*` containers.
+- Separated Lettuce `connect-timeout: 2s` (for DNS/TCP/HELLO on startup) from the strict reactive `50ms` per-command timeout in `ResilientRateLimiter` and `CachingRedisPolicyStore`.
+
+### Contracts touched
+- Section 2 (Observability: Actuator, Micrometer, Prometheus, Grafana).
+- Phase 5 (bounded labels, never API key or IP, file-provisioned Grafana dashboard).
 
 ## Phase 4 Gate Results
 ### Done when

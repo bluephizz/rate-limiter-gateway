@@ -4,6 +4,7 @@ import com.bluephizz.gateway.limiter.InMemoryRateLimiter;
 import com.bluephizz.gateway.limiter.RateLimiter;
 import com.bluephizz.gateway.limiter.RedisLuaRateLimiter;
 import com.bluephizz.gateway.limiter.ResilientRateLimiter;
+import com.bluephizz.gateway.metrics.RateLimiterMetrics;
 import com.bluephizz.gateway.policy.CachingRedisPolicyStore;
 import com.bluephizz.gateway.policy.ConfigChangeSubscriber;
 import com.bluephizz.gateway.policy.PolicyStore;
@@ -32,13 +33,18 @@ public class GatewayConfig {
     @Bean
     @ConditionalOnProperty(name = "gateway.redis.enabled", havingValue = "true", matchIfMissing = true)
     public LettuceClientConfigurationBuilderCustomizer lettuceClientCustomizer(
-            @Value("${spring.data.redis.timeout:50ms}") Duration commandTimeout
+            @Value("${spring.data.redis.connect-timeout:2s}") Duration connectTimeout
     ) {
         return builder -> builder
-                .commandTimeout(commandTimeout)
+                // Allow enough headroom for DNS + TCP + HELLO handshake on container startup;
+                // strict 50ms command timeout is enforced reactively on limiter & cache lookups.
+                .commandTimeout(connectTimeout)
                 .clientOptions(ClientOptions.builder()
                         .autoReconnect(true)
                         .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
+                        .socketOptions(io.lettuce.core.SocketOptions.builder()
+                                .connectTimeout(connectTimeout)
+                                .build())
                         .build());
     }
 
@@ -68,15 +74,21 @@ public class GatewayConfig {
     public CachingRedisPolicyStore cachingRedisPolicyStore(
             ReactiveStringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
-            GatewayProperties properties
+            GatewayProperties properties,
+            RateLimiterMetrics metrics,
+            @Value("${spring.data.redis.timeout:50ms}") Duration commandTimeout
     ) {
-        return new CachingRedisPolicyStore(
+        CachingRedisPolicyStore store = new CachingRedisPolicyStore(
                 redisTemplate,
                 objectMapper,
                 Duration.ofSeconds(properties.getCacheRefreshSeconds()),
                 Duration.ofSeconds(properties.getUnknownKeyCacheTtlSeconds()),
-                properties.getUnknownKeyCacheMaxSize()
+                properties.getUnknownKeyCacheMaxSize(),
+                commandTimeout
         );
+        metrics.bindCacheHitRate("tenant", () -> store.getTenantCache().synchronous().stats().hitRate());
+        metrics.bindCacheHitRate("api_key", () -> store.getKeyCache().synchronous().stats().hitRate());
+        return store;
     }
 
     @Bean
@@ -111,11 +123,12 @@ public class GatewayConfig {
             ReactiveStringRedisTemplate redisTemplate,
             CircuitBreakerRegistry circuitBreakerRegistry,
             GatewayProperties properties,
+            RateLimiterMetrics metrics,
             @Value("${spring.data.redis.timeout:50ms}") Duration commandTimeout
     ) {
         CircuitBreaker breaker = circuitBreakerRegistry.circuitBreaker("redisLimiter");
         RedisLuaRateLimiter delegate = new RedisLuaRateLimiter(redisTemplate);
-        return new ResilientRateLimiter(delegate, breaker, commandTimeout, properties.getDefaultFailureMode());
+        return new ResilientRateLimiter(delegate, breaker, commandTimeout, properties.getDefaultFailureMode(), metrics);
     }
 
     @Bean
