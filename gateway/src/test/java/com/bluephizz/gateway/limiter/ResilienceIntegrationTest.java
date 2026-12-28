@@ -129,18 +129,27 @@ class ResilienceIntegrationTest {
                 .expectHeader().exists("X-RateLimit-Limit");
 
         long bypassedBefore = resilientRateLimiter.getBypassedRequests();
+        java.util.List<CircuitBreaker.State> seenStates = new java.util.concurrent.CopyOnWriteArrayList<>();
+        resilientRateLimiter.getCircuitBreaker().getEventPublisher()
+                .onStateTransition(ev -> seenStates.add(ev.getStateTransition().getToState()));
 
         // Pause Redis mid-traffic to simulate total outage / timeout
         REDIS.getDockerClient().pauseContainerCmd(REDIS.getContainerId()).exec();
         try {
-            // FAIL_OPEN cached key -> 200 with X-RateLimit-Status: degraded
+            // 1. FAIL_CLOSED wins when rules disagree EVEN while breaker is CLOSED -> 503 fast (<< 2s connect timeout)
+            assertThat(resilientRateLimiter.getCircuitBreaker().getState())
+                    .isEqualTo(CircuitBreaker.State.CLOSED);
+            long t0 = System.nanoTime();
             webTestClient.get().uri("/api/v1/orders")
-                    .header("X-API-Key", openKey)
+                    .header("X-API-Key", mixedKey)
                     .exchange()
-                    .expectStatus().isOk()
-                    .expectHeader().valueEquals("X-RateLimit-Status", "degraded");
+                    .expectStatus().isEqualTo(503)
+                    .expectHeader().valueEquals("Retry-After", "5")
+                    .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+            long elapsedMs = Duration.ofNanos(System.nanoTime() - t0).toMillis();
+            assertThat(elapsedMs).isLessThan(500L);
 
-            // Second call ensures breaker opens (minimum-number-of-calls=2)
+            // 2. FAIL_OPEN cached key -> 200 with X-RateLimit-Status: degraded (second failure opens breaker)
             webTestClient.get().uri("/api/v1/orders")
                     .header("X-API-Key", openKey)
                     .exchange()
@@ -151,21 +160,15 @@ class ResilienceIntegrationTest {
             assertThat(resilientRateLimiter.getCircuitBreaker().getState())
                     .isEqualTo(CircuitBreaker.State.OPEN);
 
-            // FAIL_CLOSED wins when rules disagree -> 503 with Retry-After and problem+json
-            webTestClient.get().uri("/api/v1/orders")
-                    .header("X-API-Key", mixedKey)
-                    .exchange()
-                    .expectStatus().isEqualTo(503)
-                    .expectHeader().valueEquals("Retry-After", "5")
-                    .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-
-            // Uncached key while Redis is down -> 503 (identity cannot be verified)
+            // 3. Uncached key while Redis is down -> 503 fast (identity cannot be verified)
+            long t1 = System.nanoTime();
             webTestClient.get().uri("/api/v1/orders")
                     .header("X-API-Key", uncachedKey)
                     .exchange()
                     .expectStatus().isEqualTo(503)
                     .expectHeader().valueEquals("Retry-After", "5")
                     .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+            assertThat(Duration.ofNanos(System.nanoTime() - t1).toMillis()).isLessThan(500L);
         } finally {
             REDIS.getDockerClient().unpauseContainerCmd(REDIS.getContainerId()).exec();
         }
@@ -181,5 +184,9 @@ class ResilienceIntegrationTest {
             assertThat(resilientRateLimiter.getCircuitBreaker().getState())
                     .isEqualTo(CircuitBreaker.State.CLOSED);
         });
+        assertThat(seenStates).contains(
+                CircuitBreaker.State.OPEN,
+                CircuitBreaker.State.HALF_OPEN,
+                CircuitBreaker.State.CLOSED);
     }
 }
