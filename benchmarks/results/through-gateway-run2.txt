@@ -1,0 +1,83 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+     execution: local
+        script: /scripts/through-gateway.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 200 max VUs, 45s max duration (incl. graceful stop):
+              * through_gateway: 200.00 iterations/s for 15s (maxVUs: 50-200, gracefulStop: 30s)
+
+
+running (01.0s), 001/050 VUs, 199 complete and 0 interrupted iterations
+through_gateway   [   7% ] 001/050 VUs  01.0s/15s  200.00 iters/s
+
+running (02.0s), 001/050 VUs, 399 complete and 0 interrupted iterations
+through_gateway   [  13% ] 001/050 VUs  02.0s/15s  200.00 iters/s
+
+running (03.0s), 001/050 VUs, 599 complete and 0 interrupted iterations
+through_gateway   [  20% ] 001/050 VUs  03.0s/15s  200.00 iters/s
+
+running (04.0s), 001/050 VUs, 799 complete and 0 interrupted iterations
+through_gateway   [  27% ] 001/050 VUs  04.0s/15s  200.00 iters/s
+
+running (05.0s), 001/050 VUs, 999 complete and 0 interrupted iterations
+through_gateway   [  33% ] 001/050 VUs  05.0s/15s  200.00 iters/s
+
+running (06.0s), 001/050 VUs, 1199 complete and 0 interrupted iterations
+through_gateway   [  40% ] 001/050 VUs  06.0s/15s  200.00 iters/s
+
+running (07.0s), 001/050 VUs, 1399 complete and 0 interrupted iterations
+through_gateway   [  47% ] 001/050 VUs  07.0s/15s  200.00 iters/s
+
+running (08.0s), 001/050 VUs, 1599 complete and 0 interrupted iterations
+through_gateway   [  53% ] 001/050 VUs  08.0s/15s  200.00 iters/s
+
+running (09.0s), 001/050 VUs, 1799 complete and 0 interrupted iterations
+through_gateway   [  60% ] 001/050 VUs  09.0s/15s  200.00 iters/s
+
+running (10.0s), 001/050 VUs, 1999 complete and 0 interrupted iterations
+through_gateway   [  67% ] 001/050 VUs  10.0s/15s  200.00 iters/s
+
+running (11.0s), 001/050 VUs, 2199 complete and 0 interrupted iterations
+through_gateway   [  73% ] 001/050 VUs  11.0s/15s  200.00 iters/s
+
+running (12.0s), 001/050 VUs, 2399 complete and 0 interrupted iterations
+through_gateway   [  80% ] 001/050 VUs  12.0s/15s  200.00 iters/s
+
+running (13.0s), 001/050 VUs, 2599 complete and 0 interrupted iterations
+through_gateway   [  87% ] 001/050 VUs  13.0s/15s  200.00 iters/s
+
+running (14.0s), 001/050 VUs, 2799 complete and 0 interrupted iterations
+through_gateway   [  93% ] 001/050 VUs  14.0s/15s  200.00 iters/s
+
+running (15.0s), 001/050 VUs, 2999 complete and 0 interrupted iterations
+through_gateway   [ 100% ] 001/050 VUs  15.0s/15s  200.00 iters/s
+
+     ✓ status is 200
+
+     checks.........................: 100.00% 3000 out of 3000
+     data_received..................: 1.2 MB  80 kB/s
+     data_sent......................: 414 kB  28 kB/s
+     http_req_blocked...............: avg=7.37µs  min=2.48µs med=4.48µs  p(90)=6.39µs  p(95)=7.4µs   p(99)=141.1µs  max=590.96µs
+     http_req_connecting............: avg=1.78µs  min=0s     med=0s      p(90)=0s      p(95)=0s      p(99)=101.79µs max=155.71µs
+     http_req_duration..............: avg=2.31ms  min=1.56ms med=2.24ms  p(90)=2.77ms  p(95)=2.97ms  p(99)=3.57ms   max=10.11ms 
+       { expected_response:true }...: avg=2.31ms  min=1.56ms med=2.24ms  p(90)=2.77ms  p(95)=2.97ms  p(99)=3.57ms   max=10.11ms 
+     http_req_failed................: 0.00%   0 out of 3000
+     http_req_receiving.............: avg=64.42µs min=26.5µs med=63.41µs p(90)=87.81µs p(95)=95.28µs p(99)=115.27µs max=397.91µs
+     http_req_sending...............: avg=16.07µs min=8.12µs med=15.03µs p(90)=21.53µs p(95)=24.63µs p(99)=32.94µs  max=57.58µs 
+     http_req_tls_handshaking.......: avg=0s      min=0s     med=0s      p(90)=0s      p(95)=0s      p(99)=0s       max=0s      
+     http_req_waiting...............: avg=2.23ms  min=1.51ms med=2.16ms  p(90)=2.67ms  p(95)=2.87ms  p(99)=3.44ms   max=10.05ms 
+     http_reqs......................: 3000    199.994301/s
+     iteration_duration.............: avg=2.46ms  min=1.64ms med=2.39ms  p(90)=2.94ms  p(95)=3.15ms  p(99)=3.76ms   max=10.24ms 
+     iterations.....................: 3000    199.994301/s
+     vus............................: 1       min=0            max=1 
+     vus_max........................: 50      min=50           max=50
+
+
+running (15.0s), 000/050 VUs, 3000 complete and 0 interrupted iterations
+through_gateway ✓ [ 100% ] 000/050 VUs  15s  200.00 iters/s

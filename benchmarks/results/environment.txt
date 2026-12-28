@@ -1,0 +1,26 @@
+=== Date ===
+2026-12-28T18:18:14Z
+=== CPU ===
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 6800H with Radeon Graphics
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+NUMA node0 CPU(s):                       0-15
+=== Memory ===
+               total        used        free      shared  buff/cache   available
+Mem:            14Gi       9.0Gi       763Mi       170Mi       5.6Gi       5.9Gi
+Swap:          4.0Gi       201Mi       3.8Gi
+=== Kernel ===
+Linux 7.3.9-arch1-1
+=== Java ===
+openjdk version "21.0.13.1" 2026-11-17
+OpenJDK Runtime Environment (build 21.0.13.1+2)
+OpenJDK 64-Bit Server VM (build 21.0.13.1+2, mixed mode, sharing)
+=== Docker ===
+Docker version 29.10.2, build 57d3ebd50e
+=== Compose ===
+Docker Compose version 5.8.1
+=== k6 Image ===
+grafana/k6:0.55.2
+=== Note ===
+Load generator (k6 container) shares the host machine with all services under test.

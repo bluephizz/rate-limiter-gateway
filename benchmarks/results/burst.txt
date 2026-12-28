@@ -1,0 +1,38 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+     execution: local
+        script: /scripts/burst.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 50 max VUs, 1m0s max duration (incl. graceful stop):
+              * burst: 6 iterations for each of 50 VUs (maxDuration: 30s, gracefulStop: 30s)
+
+
+     ✓ status is 200 or 429
+
+     checks.........................: 100.00% 300 out of 300
+     data_received..................: 125 kB  1.6 MB/s
+     data_sent......................: 41 kB   545 kB/s
+     http_req_blocked...............: avg=138.37µs min=1.47µs  med=3.17µs  p(90)=763.89µs p(95)=1.03ms   p(99)=1.22ms   max=1.38ms  
+     http_req_connecting............: avg=40.54µs  min=0s      med=0s      p(90)=183.9µs  p(95)=341.64µs p(99)=447.41µs max=584.95µs
+     http_req_duration..............: avg=10.84ms  min=1.9ms   med=10.18ms p(90)=16.83ms  p(95)=25.15ms  p(99)=28.62ms  max=33.96ms 
+       { expected_response:true }...: avg=15.58ms  min=4.34ms  med=14.02ms p(90)=28.45ms  p(95)=28.68ms  p(99)=33.49ms  max=33.96ms 
+     http_req_failed................: 83.33%  250 out of 300
+     http_req_receiving.............: avg=39.25µs  min=16.07µs med=32.84µs p(90)=58.69µs  p(95)=82.4µs   p(99)=121.66µs max=309.45µs
+     http_req_sending...............: avg=82.79µs  min=5.38µs  med=9.65µs  p(90)=345.19µs p(95)=699.52µs p(99)=895.79µs max=902.79µs
+     http_req_tls_handshaking.......: avg=0s       min=0s      med=0s      p(90)=0s       p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting...............: avg=10.72ms  min=1.87ms  med=10.09ms p(90)=16.43ms  p(95)=25.05ms  p(99)=28.38ms  max=33.07ms 
+     http_reqs......................: 300     3949.689071/s
+     iteration_duration.............: avg=11.18ms  min=1.99ms  med=10.32ms p(90)=18.34ms  p(95)=27.17ms  p(99)=30.28ms  max=35.26ms 
+     iterations.....................: 300     3949.689071/s
+     status_200.....................: 50      658.281512/s
+     status_429.....................: 250     3291.407559/s
+
+
+running (0m00.1s), 00/50 VUs, 300 complete and 0 interrupted iterations
+burst ✓ [ 100% ] 50 VUs  00.1s/30s  300/300 iters, 6 per VU

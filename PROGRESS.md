@@ -1,7 +1,24 @@
 # Progress
 
 ## Current Phase
-Phase 5: Observability (DONE — tagged `phase-5`)
+Phase 6: Load and chaos (DONE — tagged `phase-6`)
+
+## Phase 6 Gate Results
+### Done when
+- [x] k6 scripts created in `load-tests/`: `baseline.js`, `through-gateway.js`, `over-limit.js`, `burst.js`, `chaos.js`.
+- [x] Reproducible benchmark runner created in `benchmarks/run-benchmarks.sh` (pinned `grafana/k6:0.55.2`).
+- [x] `baseline` (3x) and `through-gateway` (3x) at 200 req/s, 15s, 0ms mock latency saved in `benchmarks/results/`:
+  - Baseline median: p50 `0.610 ms`, p95 `0.930 ms`, p99 `1.11 ms`
+  - Through-gateway median: p50 `2.24 ms`, p95 `2.97 ms`, p99 `3.57 ms`
+  - Estimated added p99 (median difference): `~2.46 ms` (under 5 ms target; load generator shares the host machine)
+- [x] Prometheus limiter latency histogram (`ratelimiter_check_duration_seconds`): p50 `0.524 ms`, p95 `0.879 ms`, p99 `1.171 ms`.
+- [x] `over-limit`: 100 allowed (`200`), 900 limited (`429`).
+- [x] `burst`: 50 allowed (`200`), 250 limited (`429`).
+- [x] `chaos` (Redis stopped & restarted mid-run, fail-open): 1001/1001 `200`, 516 `X-RateLimit-Status: degraded`, max `8.88 ms`.
+
+### Contracts touched
+- Section 0 Rule 7: Never write a benchmark number you did not measure. Save raw output in `benchmarks/results/`.
+- ADR 001: Pinned `grafana/k6` Docker image; note shared machine.
 
 ## Phase 5 Gate Results
 ### Done when
