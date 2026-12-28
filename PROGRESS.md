@@ -1,7 +1,14 @@
 # Progress
 
 ## Current Phase
-Phase 6: Load and chaos (DONE — tagged `phase-6`)
+Phase 7: Polish (DONE — tagged `phase-7`)
+
+## Phase 7 Gate Results
+### Done when
+- [x] `README.md` includes architecture diagram, custom-limiter rationale, one-command start, demo script, algorithm comparison, failure-mode table, real measured benchmark results with hardware/versions/raw output links, and limitations.
+- [x] ADRs written: `001-clarifications.md`, `002-custom-limiter.md`, `003-single-multi-tier-script.md`, `004-snapshot-distribution.md`, `005-failure-defaults.md`.
+- [x] `docs/interview-notes.md` covers token bucket vs sliding log, why Lua, fail-open vs fail-closed, Redis Cluster breakages, and hot tenant strategies.
+- [x] Next: fresh-clone `./mvnw clean verify` verification.
 
 ## Phase 6 Gate Results
 ### Done when
