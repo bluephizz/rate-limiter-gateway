@@ -116,24 +116,32 @@ public class AdminService {
             FailureMode failureMode, boolean enabled
     ) {
         validatePolicyParams(algorithm, capacity, refillPerSecond, windowMs, limitCount);
+        Optional<PolicyRule> existing = repository.findPolicy(id);
+        if (existing.isEmpty()) {
+            return Optional.empty();
+        }
+        String tenantId = existing.get().tenantId();
+        // Always lock/bump the tenant row before updating policies to avoid lock-order deadlocks.
+        repository.bumpTenantSnapshotVersion(tenantId);
         Optional<PolicyRule> updated = repository.updatePolicy(
                 id, normalizeRouteId(routeId), algorithm,
                 capacity, refillPerSecond, windowMs, limitCount,
                 failureMode != null ? failureMode : FailureMode.FAIL_OPEN, enabled);
-        updated.ifPresent(p -> {
-            repository.bumpTenantSnapshotVersion(p.tenantId());
-            afterCommit(() -> repository.loadSnapshot(p.tenantId()).ifPresent(publisher::publishTenant));
-        });
+        updated.ifPresent(p -> afterCommit(() -> repository.loadSnapshot(tenantId).ifPresent(publisher::publishTenant)));
         return updated;
     }
 
     @Transactional
     public Optional<PolicyRule> disablePolicy(UUID id) {
+        Optional<PolicyRule> existing = repository.findPolicy(id);
+        if (existing.isEmpty()) {
+            return Optional.empty();
+        }
+        String tenantId = existing.get().tenantId();
+        // Always lock/bump the tenant row before updating policies to avoid lock-order deadlocks.
+        repository.bumpTenantSnapshotVersion(tenantId);
         Optional<PolicyRule> disabled = repository.disablePolicy(id);
-        disabled.ifPresent(p -> {
-            repository.bumpTenantSnapshotVersion(p.tenantId());
-            afterCommit(() -> repository.loadSnapshot(p.tenantId()).ifPresent(publisher::publishTenant));
-        });
+        disabled.ifPresent(p -> afterCommit(() -> repository.loadSnapshot(tenantId).ifPresent(publisher::publishTenant)));
         return disabled;
     }
 
