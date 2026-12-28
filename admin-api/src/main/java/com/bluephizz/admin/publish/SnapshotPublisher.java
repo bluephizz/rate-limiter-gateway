@@ -39,15 +39,17 @@ public class SnapshotPublisher {
                 String.valueOf(snapshot.snapshotVersion()),
                 json
         );
-        boolean ok = written != null && written == 1L;
-        if (ok) {
+        if (written != null && written == 1L) {
             publishEvent(new ConfigChangedEvent(
                     ConfigChangedEvent.TYPE_TENANT, snapshot.tenantId(), snapshot.snapshotVersion()));
-        } else {
-            log.debug("Rejected stale tenant snapshot for tenant={} version={}",
-                    snapshot.tenantId(), snapshot.snapshotVersion());
+            return true;
         }
-        return ok;
+        if (written != null && written == 2L) {
+            return true;
+        }
+        log.debug("Rejected stale tenant snapshot for tenant={} version={}",
+                snapshot.tenantId(), snapshot.snapshotVersion());
+        return false;
     }
 
     public boolean publishApiKey(ApiKeyEntry entry) {
@@ -59,14 +61,16 @@ public class SnapshotPublisher {
                 String.valueOf(entry.version()),
                 json
         );
-        boolean ok = written != null && written == 1L;
-        if (ok) {
+        if (written != null && written == 1L) {
             publishEvent(new ConfigChangedEvent(
                     ConfigChangedEvent.TYPE_KEY, entry.keyHash(), entry.version()));
-        } else {
-            log.debug("Rejected stale key entry version={}", entry.version());
+            return true;
         }
-        return ok;
+        if (written != null && written == 2L) {
+            return true;
+        }
+        log.debug("Rejected stale key entry version={}", entry.version());
+        return false;
     }
 
     private void publishEvent(ConfigChangedEvent event) {

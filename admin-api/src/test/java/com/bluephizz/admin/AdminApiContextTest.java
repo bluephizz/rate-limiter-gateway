@@ -160,6 +160,10 @@ class AdminApiContextTest {
                 redis.opsForValue().get(ConfigChangedEvent.tenantKey("acme")), TenantSnapshot.class);
         assertThat(afterReject.snapshotVersion()).isEqualTo(2L);
 
+        // Equal snapshot version returns true (idempotent repair) without churning Pub/Sub
+        boolean wroteSame = publisher.publishTenant(snap);
+        assertThat(wroteSame).isTrue();
+
         // Revoke API key -> soft delete + tombstone published with bumped version
         ResponseEntity<JsonNode> revokeResp = rest.exchange(
                 "/admin/v1/api-keys/" + expectedHash,
