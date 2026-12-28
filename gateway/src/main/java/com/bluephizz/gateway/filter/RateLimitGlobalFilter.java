@@ -8,6 +8,7 @@ import com.bluephizz.gateway.config.GatewayProperties;
 import com.bluephizz.gateway.limiter.RateLimitDecision;
 import com.bluephizz.gateway.limiter.RateLimitRule;
 import com.bluephizz.gateway.limiter.RateLimiter;
+import com.bluephizz.gateway.limiter.RateLimiterUnavailableException;
 import com.bluephizz.gateway.policy.PolicyStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +75,8 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
         }
 
         return enforcePreAuthThen(exchange, clientIp,
-                () -> authenticateAndLimit(exchange, chain, keyHash, clientIp, false));
+                () -> authenticateAndLimit(exchange, chain, keyHash, clientIp,
+                        "degraded".equals(exchange.getResponse().getHeaders().getFirst(HEADER_STATUS))));
     }
 
     private Mono<Void> enforcePreAuthThen(
@@ -96,7 +98,9 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
                         exchange.getResponse().getHeaders().set(HEADER_STATUS, "degraded");
                     }
                     return next.get();
-                });
+                })
+                .onErrorResume(RateLimiterUnavailableException.class,
+                        ex -> writeServiceUnavailable(exchange, "Rate limiter unavailable"));
     }
 
     private Mono<Void> authenticateAndLimit(
@@ -107,19 +111,29 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
             boolean alreadyDegraded
     ) {
         return policyStore.lookupApiKey(keyHash)
+                .onErrorResume(ex -> {
+                    log.warn("API key lookup failed while verifying uncached key: {}", ex.toString());
+                    return Mono.error(new RateLimiterUnavailableException("Identity store unavailable", ex));
+                })
                 .flatMap(optKey -> {
                     if (optKey.isEmpty() || !optKey.get().enabled()) {
                         return writeUnauthorized(exchange, "Invalid or disabled API key");
                     }
                     ApiKeyEntry apiKey = optKey.get();
                     return policyStore.lookupTenant(apiKey.tenantId())
+                            .onErrorResume(ex -> {
+                                log.warn("Tenant lookup failed for tenant={}: {}", apiKey.tenantId(), ex.toString());
+                                return Mono.error(new RateLimiterUnavailableException("Policy store unavailable", ex));
+                            })
                             .flatMap(optTenant -> {
                                 if (optTenant.isEmpty() || !optTenant.get().enabled()) {
                                     return writeUnauthorized(exchange, "Tenant is disabled or unknown");
                                 }
                                 return applyTenantLimits(exchange, chain, optTenant.get(), clientIp, alreadyDegraded);
                             });
-                });
+                })
+                .onErrorResume(RateLimiterUnavailableException.class,
+                        ex -> writeServiceUnavailable(exchange, ex.getMessage()));
     }
 
     private Mono<Void> applyTenantLimits(
@@ -214,6 +228,19 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
                 "about:blank",
                 "Too Many Requests",
                 "Rate limit exceeded"
+        );
+    }
+
+    private Mono<Void> writeServiceUnavailable(ServerWebExchange exchange, String detail) {
+        exchange.getResponse().getHeaders().set(
+                HttpHeaders.RETRY_AFTER,
+                String.valueOf(properties.getRedisUnavailableRetryAfterSeconds()));
+        return problemWriter.write(
+                exchange,
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "about:blank",
+                "Service Unavailable",
+                detail
         );
     }
 

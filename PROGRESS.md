@@ -1,7 +1,21 @@
 # Progress
 
 ## Current Phase
-Phase 3: Control plane (DONE — tagged `phase-3`)
+Phase 4: Resilience (DONE — tagged `phase-4`)
+
+## Phase 4 Gate Results
+### Done when
+- [x] Pausing Redis mid-traffic with `FAIL_OPEN` returns `200` with `X-RateLimit-Status: degraded` and never crashes or hangs (`ResilienceIntegrationTest`).
+- [x] Pausing Redis mid-traffic with `FAIL_CLOSED` (and `FAIL_OPEN` + `FAIL_CLOSED` disagreement → `FAIL_CLOSED` wins) returns `503` with `Retry-After: 5` and `application/problem+json` (`ResilienceIntegrationTest`).
+- [x] Uncached key while Redis is unreachable returns `503` with `Retry-After: 5` and `application/problem+json` (`ResilienceIntegrationTest`).
+- [x] Pre-auth IP check with `FAIL_OPEN` skips check, sets `X-RateLimit-Status: degraded`, and continues to key verification.
+- [x] Circuit breaker transitions `CLOSED` → `OPEN` → `HALF_OPEN` → `CLOSED`, and enforcement resumes after Redis unpauses (`ResilienceIntegrationTest`).
+- [x] `./mvnw clean verify` — `BUILD SUCCESS` (30.367 s, 29 tests run, 0 failures/errors/skipped).
+
+### Contracts touched
+- Section 3 (Responses): `X-RateLimit-Status: degraded`, `503` + `Retry-After` + `application/problem+json`.
+- Section 6 (Failure behaviour): 50ms configurable Redis timeout, Resilience4j circuit breaker, global default `fail-open`, `fail-closed` wins on disagreement, uncached key + Redis down → `503`, count bypassed requests and log transitions.
+- ADR 001: configurable 503 `Retry-After` (default 5s), fail-open pre-auth IP check behavior.
 
 ## Phase 3 Gate Results
 ### Done when

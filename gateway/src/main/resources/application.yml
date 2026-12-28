@@ -8,6 +8,12 @@ gateway:
   cache-refresh-seconds: ${CACHE_REFRESH_SECONDS:30}
   unknown-key-cache-ttl-seconds: ${UNKNOWN_KEY_CACHE_TTL_SECONDS:10}
   unknown-key-cache-max-size: 10000
+  circuit-breaker:
+    sliding-window-size: 10
+    minimum-number-of-calls: 5
+    failure-rate-threshold: 50
+    wait-duration-in-open-state-ms: 5000
+    permitted-calls-in-half-open-state: 3
   pre-auth-ip-limit:
     enabled: true
     algorithm: SLIDING_WINDOW_LOG
