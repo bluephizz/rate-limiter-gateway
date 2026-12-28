@@ -3,6 +3,12 @@
 ## Current Phase
 Phase 7: Polish (DONE — tagged `phase-7`)
 
+## Review Fixes Gate (post-`phase-7`)
+- `./mvnw clean verify -o` → `BUILD SUCCESS` (37 tests: `common` 3, `gateway` 27, `admin-api` 5, `mock-backend` 2; 0 failures/errors/skipped).
+- Concurrency reruns (`RedisLuaRateLimiterIntegrationTest,CachingRedisPolicyStoreTest`) → **5/5 PASSED**.
+- Live Postgres outage check (F4): `GATEWAY_PORT=18080 docker compose -f infra/compose.yaml up -d --wait`, stopped `rate-limiter-gateway-postgres-1`, sent 5 requests to `/api/v1/orders` → all 5 returned `HTTP 200`.
+- Hygiene check: clean (no `@Disabled`, `TODO`, `FIXME`, or empty catch blocks). Existing tags (`phase-0`..`phase-7`) untouched.
+
 ## Phase 7 Gate Results
 ### Done when
 - [x] `README.md` includes architecture diagram, custom-limiter rationale, one-command start, demo script, algorithm comparison, failure-mode table, real measured benchmark results with hardware/versions/raw output links, and limitations.
