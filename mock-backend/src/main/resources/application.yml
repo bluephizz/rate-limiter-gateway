@@ -1,0 +1,11 @@
+server:
+  port: 8081
+
+backend:
+  latency-ms: ${BACKEND_LATENCY_MS:0}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+gateway:
+  instance-id: ${GATEWAY_INSTANCE_ID:gateway-local}
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: orders
+              uri: ${BACKEND_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/orders,/api/v1/orders/**
+            - id: search
+              uri: ${BACKEND_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/search,/api/v1/search/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
