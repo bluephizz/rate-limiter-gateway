@@ -1,7 +1,20 @@
 # Progress
 
 ## Current Phase
-Phase 2: Lua limiters (DONE — tagged `phase-2`)
+Phase 3: Control plane (DONE — tagged `phase-3`)
+
+## Phase 3 Gate Results
+### Done when
+- [x] Policy change via Pub/Sub `rl:config:changed` applies on both replicas within 2s (`pubSubRefreshesBothReplicasWithin2Seconds`).
+- [x] With Pub/Sub suppressed, policy change applies within one `refreshAfterWrite` cycle (`withoutPubSubChangeAppliesWithinRefreshCycle`).
+- [x] Revoked key tombstone replaces cached entry and ignores older versions (`revokedKeyTombstoneReplacesCachedEntryAndIgnoresOlderVersion`).
+- [x] Gateways never query PostgreSQL (no Postgres driver/dependency in `gateway/pom.xml`).
+- [x] Admin API fails startup if `ADMIN_API_KEY` is blank, returns 401 on missing/wrong `X-Admin-Key`, stores only SHA-256 hash, atomically rejects older Redis snapshots via `put_versioned.lua` (`AdminApiContextTest`, 3/3 passed on real Postgres 16 + Redis 7.4).
+- [x] `./mvnw clean verify` — `BUILD SUCCESS` (1m28s, 28 tests run, 0 failures/errors/skipped).
+
+### Contracts touched
+- Section 5 (PostgreSQL schema, CHECK constraints, Admin API paths/auth, Redis keys `rl:config:tenant:{id}`, `rl:config:key:{hash}`, Pub/Sub `rl:config:changed`, Caffeine `refreshAfterWrite` 30s and NO `expireAfterWrite`, tombstones, reconciliation).
+- ADR 001: `tenants.snapshot_version`, `api_keys.version`, soft-delete tombstones, atomic Lua version guard, `X-Admin-Key` / `ADMIN_API_KEY` constant-time check & fail-fast startup.
 
 ## Phase 2 Gate Results
 ### Done when

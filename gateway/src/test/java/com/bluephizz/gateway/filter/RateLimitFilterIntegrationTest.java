@@ -59,6 +59,12 @@ class RateLimitFilterIntegrationTest {
         registry.add("gateway.static-policies.api-keys[1].key-hash", () -> ApiKeyHasher.sha256Hex(DISABLED_KEY));
         registry.add("gateway.static-policies.api-keys[1].tenant-id", () -> "tenant-a");
         registry.add("gateway.static-policies.api-keys[1].enabled", () -> "false");
+        registry.add("gateway.static-policies.policies[0].id", () -> "11111111-1111-1111-1111-111111111111");
+        registry.add("gateway.static-policies.policies[0].tenant-id", () -> "tenant-a");
+        registry.add("gateway.static-policies.policies[0].algorithm", () -> "TOKEN_BUCKET");
+        registry.add("gateway.static-policies.policies[0].capacity", () -> "100");
+        registry.add("gateway.static-policies.policies[0].refill-per-second", () -> "10");
+        registry.add("gateway.static-policies.policies[0].enabled", () -> "true");
     }
 
     @AfterAll

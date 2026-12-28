@@ -14,6 +14,9 @@ public class GatewayProperties {
     private String instanceId = "gateway-local";
     private FailureMode defaultFailureMode = FailureMode.FAIL_OPEN;
     private long redisUnavailableRetryAfterSeconds = 5;
+    private long cacheRefreshSeconds = 30;
+    private long unknownKeyCacheTtlSeconds = 10;
+    private long unknownKeyCacheMaxSize = 10_000;
     private StaticRuleConfig preAuthIpLimit = new StaticRuleConfig();
     private StaticRuleConfig authenticatedIpLimit = new StaticRuleConfig();
     private StaticPolicies staticPolicies = new StaticPolicies();
@@ -40,6 +43,30 @@ public class GatewayProperties {
 
     public void setRedisUnavailableRetryAfterSeconds(long redisUnavailableRetryAfterSeconds) {
         this.redisUnavailableRetryAfterSeconds = redisUnavailableRetryAfterSeconds;
+    }
+
+    public long getCacheRefreshSeconds() {
+        return cacheRefreshSeconds;
+    }
+
+    public void setCacheRefreshSeconds(long cacheRefreshSeconds) {
+        this.cacheRefreshSeconds = cacheRefreshSeconds;
+    }
+
+    public long getUnknownKeyCacheTtlSeconds() {
+        return unknownKeyCacheTtlSeconds;
+    }
+
+    public void setUnknownKeyCacheTtlSeconds(long unknownKeyCacheTtlSeconds) {
+        this.unknownKeyCacheTtlSeconds = unknownKeyCacheTtlSeconds;
+    }
+
+    public long getUnknownKeyCacheMaxSize() {
+        return unknownKeyCacheMaxSize;
+    }
+
+    public void setUnknownKeyCacheMaxSize(long unknownKeyCacheMaxSize) {
+        this.unknownKeyCacheMaxSize = unknownKeyCacheMaxSize;
     }
 
     public StaticRuleConfig getPreAuthIpLimit() {

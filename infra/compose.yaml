@@ -1,4 +1,16 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ratelimiter
+      POSTGRES_USER: ratelimiter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ratelimiter}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ratelimiter -d ratelimiter"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   redis:
     image: redis:7.4-alpine
     healthcheck:
@@ -18,15 +30,42 @@ services:
       timeout: 3s
       retries: 10
 
+  admin-api:
+    build:
+      context: ../admin-api
+    ports:
+      - "8082:8082"
+    environment:
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-admin-key-change-me}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ratelimiter
+      SPRING_DATASOURCE_USERNAME: ratelimiter
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-ratelimiter}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   gateway-1:
     build:
       context: ../gateway
     environment:
       GATEWAY_INSTANCE_ID: gateway-1
       BACKEND_URI: http://mock-backend:8081
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     depends_on:
       mock-backend:
         condition: service_started
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
       interval: 5s
@@ -39,9 +78,13 @@ services:
     environment:
       GATEWAY_INSTANCE_ID: gateway-2
       BACKEND_URI: http://mock-backend:8081
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     depends_on:
       mock-backend:
         condition: service_started
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
       interval: 5s

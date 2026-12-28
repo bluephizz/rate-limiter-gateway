@@ -1,6 +1,24 @@
 server:
   port: 8082
 
+admin:
+  api-key: ${ADMIN_API_KEY:}
+  reconcile-interval-ms: ${ADMIN_RECONCILE_INTERVAL_MS:30000}
+
+spring:
+  application:
+    name: admin-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ratelimiter}
+    username: ${SPRING_DATASOURCE_USERNAME:ratelimiter}
+    password: ${SPRING_DATASOURCE_PASSWORD:ratelimiter}
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
 management:
   endpoints:
     web:
