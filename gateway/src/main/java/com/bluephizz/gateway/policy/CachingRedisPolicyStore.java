@@ -155,6 +155,12 @@ public class CachingRedisPolicyStore implements PolicyStore {
             return;
         }
         if (ConfigChangedEvent.TYPE_TENANT.equals(event.type())) {
+            TenantSnapshot cached = latestTenants.get(event.id());
+            if (cached != null && event.version() > 0 && event.version() <= cached.snapshotVersion()) {
+                log.debug("Skipping stale/duplicate tenant Pub/Sub event for {} (event={}, cached={})",
+                        event.id(), event.version(), cached.snapshotVersion());
+                return;
+            }
             unknownTenantCache.invalidate(event.id());
             CompletableFuture<TenantSnapshot> existing = tenantCache.getIfPresent(event.id());
             if (existing != null) {
@@ -163,6 +169,12 @@ public class CachingRedisPolicyStore implements PolicyStore {
                 tenantCache.get(event.id());
             }
         } else if (ConfigChangedEvent.TYPE_KEY.equals(event.type())) {
+            ApiKeyEntry cached = latestKeys.get(event.id());
+            if (cached != null && event.version() > 0 && event.version() <= cached.version()) {
+                log.debug("Skipping stale/duplicate key Pub/Sub event (event={}, cached={})",
+                        event.version(), cached.version());
+                return;
+            }
             unknownKeyCache.invalidate(event.id());
             CompletableFuture<ApiKeyEntry> existing = keyCache.getIfPresent(event.id());
             if (existing != null) {

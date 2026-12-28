@@ -63,4 +63,21 @@ class CachingRedisPolicyStoreTest {
                 new ApiKeyEntry("k1", "t1", true, 1L));
         assertThat(latestKey.version()).isEqualTo(threads);
     }
+
+    @Test
+    void stalePubSubEventDoesNotQueryRedis() {
+        ReactiveStringRedisTemplate redis = Mockito.mock(ReactiveStringRedisTemplate.class);
+        CachingRedisPolicyStore store = new CachingRedisPolicyStore(
+                redis, new ObjectMapper(), Duration.ofSeconds(30), Duration.ofSeconds(10), 100);
+
+        store.mergeTenant("t9", null, new TenantSnapshot("t9", "v5", true, 5L, List.of()));
+        store.mergeKey("h9", null, new ApiKeyEntry("h9", "t9", true, 5L));
+
+        store.onConfigChanged(new com.bluephizz.common.ConfigChangedEvent("TENANT", "t9", 4L));
+        store.onConfigChanged(new com.bluephizz.common.ConfigChangedEvent("TENANT", "t9", 5L));
+        store.onConfigChanged(new com.bluephizz.common.ConfigChangedEvent("KEY", "h9", 3L));
+        store.onConfigChanged(new com.bluephizz.common.ConfigChangedEvent("KEY", "h9", 5L));
+
+        Mockito.verifyNoInteractions(redis);
+    }
 }
