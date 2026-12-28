@@ -1,7 +1,20 @@
 # Progress
 
 ## Current Phase
-Phase 0: Skeleton (DONE — tagged `phase-0`)
+Phase 1: Identity and static limits (DONE — tagged `phase-1`)
+
+## Phase 1 Gate Results
+### Done when
+- [x] 401 tests pass (`RateLimitFilterIntegrationTest`: missing key, unknown key, disabled key return `401` `application/problem+json`).
+- [x] Header-sanitising tests pass (`validKeySanitizesHeadersAndAddsRateLimitHeaders`: replaces spoofed `X-Tenant-Id`, strips `X-API-Key`, sets `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`).
+- [x] Spoofed `X-Forwarded-For` tests pass (`ClientIpResolverTest`: 3/3 passed).
+- [x] Pre-auth IP limit flood test passes (`preAuthIpLimitBlocksInvalidKeyFloodBefore401`: returns `429` with `Retry-After` and `application/problem+json`).
+- [x] `./mvnw clean verify -o` — `BUILD SUCCESS` (16.592 s, 15 tests run, 0 failures/errors/skipped).
+
+### Contracts touched
+- Section 3 (Request pipeline & Responses): `X-API-Key` SHA-256 hashing, `401`, `429`, `application/problem+json`, `X-Tenant-Id` sanitisation, strip `X-API-Key`, trusted-proxies `X-Forwarded-For`, rate-limit headers.
+- Section 4 (Algorithms & keys): `rl:{tenantId}:{ruleId}:{ruleVersion}`, `rl:ip:<ip>`.
+- ADR 001: pre-auth IP check before uncached key lookup, optional `rl:{tenantId}:ip:<ip>`, header rounding, route IDs `orders` / `search`.
 
 ## Phase 0 Gate Results
 ### Done when

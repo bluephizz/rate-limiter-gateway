@@ -3,6 +3,47 @@ server:
 
 gateway:
   instance-id: ${GATEWAY_INSTANCE_ID:gateway-local}
+  default-failure-mode: FAIL_OPEN
+  redis-unavailable-retry-after-seconds: 5
+  pre-auth-ip-limit:
+    enabled: true
+    algorithm: SLIDING_WINDOW_LOG
+    window-ms: 60000
+    limit-count: 100
+    failure-mode: FAIL_OPEN
+  authenticated-ip-limit:
+    enabled: false
+  static-policies:
+    tenants:
+      - id: tenant-a
+        name: Tenant A
+        enabled: true
+        snapshot-version: 1
+    api-keys:
+      # SHA-256 placeholder hash (never store plaintext keys)
+      - key-hash: 62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef
+        tenant-id: tenant-a
+        enabled: true
+        version: 1
+    policies:
+      - id: 11111111-1111-1111-1111-111111111111
+        tenant-id: tenant-a
+        route-id: null
+        algorithm: TOKEN_BUCKET
+        capacity: 100
+        refill-per-second: 10
+        failure-mode: FAIL_OPEN
+        version: 1
+        enabled: true
+      - id: 22222222-2222-2222-2222-222222222222
+        tenant-id: tenant-a
+        route-id: orders
+        algorithm: SLIDING_WINDOW_LOG
+        window-ms: 60000
+        limit-count: 50
+        failure-mode: FAIL_OPEN
+        version: 1
+        enabled: true
 
 spring:
   application:
@@ -11,6 +52,7 @@ spring:
     gateway:
       server:
         webflux:
+          trusted-proxies: ${TRUSTED_PROXIES:127\.0\.0\.1|10\..*|172\.(1[6-9]|2[0-9]|3[0-1])\..*|192\.168\..*}
           routes:
             - id: orders
               uri: ${BACKEND_URI:http://localhost:8081}

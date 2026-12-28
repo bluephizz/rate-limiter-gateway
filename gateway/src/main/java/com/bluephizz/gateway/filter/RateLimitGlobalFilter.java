@@ -1,0 +1,224 @@
+package com.bluephizz.gateway.filter;
+
+import com.bluephizz.common.ApiKeyEntry;
+import com.bluephizz.common.ApiKeyHasher;
+import com.bluephizz.common.PolicyRule;
+import com.bluephizz.common.TenantSnapshot;
+import com.bluephizz.gateway.config.GatewayProperties;
+import com.bluephizz.gateway.limiter.RateLimitDecision;
+import com.bluephizz.gateway.limiter.RateLimitRule;
+import com.bluephizz.gateway.limiter.RateLimiter;
+import com.bluephizz.gateway.policy.PolicyStore;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+@Component
+public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
+
+    private static final Logger log = LoggerFactory.getLogger(RateLimitGlobalFilter.class);
+
+    public static final String HEADER_API_KEY = "X-API-Key";
+    public static final String HEADER_TENANT_ID = "X-Tenant-Id";
+    public static final String HEADER_LIMIT = "X-RateLimit-Limit";
+    public static final String HEADER_REMAINING = "X-RateLimit-Remaining";
+    public static final String HEADER_RESET = "X-RateLimit-Reset";
+    public static final String HEADER_STATUS = "X-RateLimit-Status";
+
+    private final GatewayProperties properties;
+    private final PolicyStore policyStore;
+    private final RateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
+    private final ProblemResponseWriter problemWriter;
+
+    public RateLimitGlobalFilter(
+            GatewayProperties properties,
+            PolicyStore policyStore,
+            RateLimiter rateLimiter,
+            ClientIpResolver clientIpResolver,
+            ProblemResponseWriter problemWriter
+    ) {
+        this.properties = properties;
+        this.policyStore = policyStore;
+        this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
+        this.problemWriter = problemWriter;
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String rawApiKey = exchange.getRequest().getHeaders().getFirst(HEADER_API_KEY);
+        String clientIp = clientIpResolver.resolve(exchange.getRequest());
+
+        if (rawApiKey == null || rawApiKey.isBlank()) {
+            return enforcePreAuthThen(exchange, clientIp,
+                    () -> writeUnauthorized(exchange, "Missing API key"));
+        }
+
+        String keyHash = ApiKeyHasher.sha256Hex(rawApiKey);
+        if (policyStore.isValidKeyCached(keyHash)) {
+            return authenticateAndLimit(exchange, chain, keyHash, clientIp, false);
+        }
+
+        return enforcePreAuthThen(exchange, clientIp,
+                () -> authenticateAndLimit(exchange, chain, keyHash, clientIp, false));
+    }
+
+    private Mono<Void> enforcePreAuthThen(
+            ServerWebExchange exchange,
+            String clientIp,
+            java.util.function.Supplier<Mono<Void>> next
+    ) {
+        GatewayProperties.StaticRuleConfig preAuth = properties.getPreAuthIpLimit();
+        if (preAuth == null || !preAuth.isEnabled()) {
+            return next.get();
+        }
+        RateLimitRule ipRule = buildStaticRule("rl:ip:" + clientIp, preAuth);
+        return rateLimiter.check(List.of(ipRule))
+                .flatMap(decision -> {
+                    if (!decision.allowed()) {
+                        return writeTooManyRequests(exchange, decision);
+                    }
+                    if (decision.degraded()) {
+                        exchange.getResponse().getHeaders().set(HEADER_STATUS, "degraded");
+                    }
+                    return next.get();
+                });
+    }
+
+    private Mono<Void> authenticateAndLimit(
+            ServerWebExchange exchange,
+            GatewayFilterChain chain,
+            String keyHash,
+            String clientIp,
+            boolean alreadyDegraded
+    ) {
+        return policyStore.lookupApiKey(keyHash)
+                .flatMap(optKey -> {
+                    if (optKey.isEmpty() || !optKey.get().enabled()) {
+                        return writeUnauthorized(exchange, "Invalid or disabled API key");
+                    }
+                    ApiKeyEntry apiKey = optKey.get();
+                    return policyStore.lookupTenant(apiKey.tenantId())
+                            .flatMap(optTenant -> {
+                                if (optTenant.isEmpty() || !optTenant.get().enabled()) {
+                                    return writeUnauthorized(exchange, "Tenant is disabled or unknown");
+                                }
+                                return applyTenantLimits(exchange, chain, optTenant.get(), clientIp, alreadyDegraded);
+                            });
+                });
+    }
+
+    private Mono<Void> applyTenantLimits(
+            ServerWebExchange exchange,
+            GatewayFilterChain chain,
+            TenantSnapshot tenant,
+            String clientIp,
+            boolean alreadyDegraded
+    ) {
+        Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
+        String routeId = route != null ? route.getId() : null;
+
+        List<RateLimitRule> applicable = new ArrayList<>();
+        GatewayProperties.StaticRuleConfig authIp = properties.getAuthenticatedIpLimit();
+        if (authIp != null && authIp.isEnabled()) {
+            applicable.add(buildStaticRule("rl:" + tenant.tenantId() + ":ip:" + clientIp, authIp));
+        }
+
+        for (PolicyRule policy : tenant.policies()) {
+            if (!policy.enabled()) {
+                continue;
+            }
+            if (policy.routeId() == null || policy.routeId().equals(routeId)) {
+                applicable.add(RateLimitRule.fromPolicy(policy, properties.getDefaultFailureMode()));
+            }
+        }
+
+        ServerHttpRequest sanitizedRequest = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove(HEADER_API_KEY);
+                    headers.remove(HEADER_TENANT_ID);
+                    headers.set(HEADER_TENANT_ID, tenant.tenantId());
+                })
+                .build();
+        ServerWebExchange sanitizedExchange = exchange.mutate().request(sanitizedRequest).build();
+
+        if (applicable.isEmpty()) {
+            if (alreadyDegraded) {
+                sanitizedExchange.getResponse().getHeaders().set(HEADER_STATUS, "degraded");
+            }
+            return chain.filter(sanitizedExchange);
+        }
+
+        return rateLimiter.check(applicable)
+                .flatMap(decision -> {
+                    if (!decision.allowed()) {
+                        return writeTooManyRequests(sanitizedExchange, decision);
+                    }
+                    HttpHeaders respHeaders = sanitizedExchange.getResponse().getHeaders();
+                    if (decision.degraded() || alreadyDegraded) {
+                        respHeaders.set(HEADER_STATUS, "degraded");
+                    } else if (decision.limit() > 0) {
+                        respHeaders.set(HEADER_LIMIT, String.valueOf(decision.limit()));
+                        respHeaders.set(HEADER_REMAINING, String.valueOf(decision.remaining()));
+                        respHeaders.set(HEADER_RESET, String.valueOf(decision.resetSeconds()));
+                    }
+                    return chain.filter(sanitizedExchange);
+                });
+    }
+
+    private RateLimitRule buildStaticRule(String key, GatewayProperties.StaticRuleConfig cfg) {
+        return new RateLimitRule(
+                key,
+                cfg.getAlgorithm(),
+                cfg.getCapacity(),
+                cfg.getRefillPerSecond(),
+                cfg.getWindowMs(),
+                cfg.getLimitCount(),
+                cfg.getFailureMode() != null ? cfg.getFailureMode() : properties.getDefaultFailureMode()
+        );
+    }
+
+    private Mono<Void> writeUnauthorized(ServerWebExchange exchange, String detail) {
+        return problemWriter.write(
+                exchange,
+                HttpStatus.UNAUTHORIZED,
+                "about:blank",
+                "Unauthorized",
+                detail
+        );
+    }
+
+    private Mono<Void> writeTooManyRequests(ServerWebExchange exchange, RateLimitDecision decision) {
+        HttpHeaders headers = exchange.getResponse().getHeaders();
+        headers.set(HEADER_LIMIT, String.valueOf(decision.limit()));
+        headers.set(HEADER_REMAINING, String.valueOf(decision.remaining()));
+        headers.set(HEADER_RESET, String.valueOf(decision.resetSeconds()));
+        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(decision.retryAfterSeconds()));
+        return problemWriter.write(
+                exchange,
+                HttpStatus.TOO_MANY_REQUESTS,
+                "about:blank",
+                "Too Many Requests",
+                "Rate limit exceeded"
+        );
+    }
+
+    @Override
+    public int getOrder() {
+        return -10;
+    }
+}
