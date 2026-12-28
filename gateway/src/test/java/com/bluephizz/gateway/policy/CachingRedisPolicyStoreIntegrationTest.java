@@ -134,12 +134,11 @@ class CachingRedisPolicyStoreIntegrationTest {
             assertThat(store1.isValidKeyCached(keyHash)).isFalse();
         });
 
-        // Attempt to resurrect with older version 1 -> must be ignored!
+        // Attempt to resurrect with older version 1 and force synchronous completion of the reload
+        // so the test proves the version guard actually ran and rejected version 1.
         redis.opsForValue().set(ConfigChangedEvent.apiKeyKey(keyHash), mapper.writeValueAsString(active)).block();
-        redis.convertAndSend(ConfigChangedEvent.CHANNEL,
-                mapper.writeValueAsString(new ConfigChangedEvent(ConfigChangedEvent.TYPE_KEY, keyHash, 1L))).block();
+        store1.getKeyCache().synchronous().refresh(keyHash).get(5, java.util.concurrent.TimeUnit.SECONDS);
 
-        Thread.sleep(200);
         assertThat(store1.lookupApiKey(keyHash).block().get().enabled()).isFalse();
         assertThat(store1.lookupApiKey(keyHash).block().get().version()).isEqualTo(2L);
     }
