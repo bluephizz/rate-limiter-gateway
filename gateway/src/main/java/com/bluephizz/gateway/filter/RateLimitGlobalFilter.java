@@ -93,18 +93,25 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
             return next.get();
         }
         RateLimitRule ipRule = buildStaticRule("rl:ip:" + clientIp, preAuth);
+        String algLabel = preAuth.getAlgorithm().name();
         return rateLimiter.check(List.of(ipRule))
                 .flatMap(decision -> {
                     if (!decision.allowed()) {
+                        metrics.recordDecision("denied", "pre-auth", algLabel);
                         return writeTooManyRequests(exchange, decision);
                     }
                     if (decision.degraded()) {
+                        metrics.recordDecision("degraded", "pre-auth", algLabel);
                         exchange.getResponse().getHeaders().set(HEADER_STATUS, "degraded");
+                    } else {
+                        metrics.recordDecision("allowed", "pre-auth", algLabel);
                     }
                     return next.get();
                 })
-                .onErrorResume(RateLimiterUnavailableException.class,
-                        ex -> writeServiceUnavailable(exchange, "Rate limiter unavailable"));
+                .onErrorResume(RateLimiterUnavailableException.class, ex -> {
+                    metrics.recordDecision("error", "pre-auth", algLabel);
+                    return writeServiceUnavailable(exchange, "Rate limiter unavailable");
+                });
     }
 
     private Mono<Void> authenticateAndLimit(
