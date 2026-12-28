@@ -24,16 +24,24 @@ import reactor.netty.http.server.HttpServer;
                 "gateway.pre-auth-ip-limit.algorithm=SLIDING_WINDOW_LOG",
                 "gateway.pre-auth-ip-limit.window-ms=60000",
                 "gateway.pre-auth-ip-limit.limit-count=5",
+                "gateway.authenticated-ip-limit.enabled=true",
+                "gateway.authenticated-ip-limit.algorithm=SLIDING_WINDOW_LOG",
+                "gateway.authenticated-ip-limit.window-ms=60000",
+                "gateway.authenticated-ip-limit.limit-count=2",
                 "spring.cloud.gateway.server.webflux.trusted-proxies=127\\.0\\.0\\.1",
                 "gateway.static-policies.tenants[0].id=tenant-a",
                 "gateway.static-policies.tenants[0].name=Tenant A",
-                "gateway.static-policies.tenants[0].enabled=true"
+                "gateway.static-policies.tenants[0].enabled=true",
+                "gateway.static-policies.tenants[1].id=tenant-disabled",
+                "gateway.static-policies.tenants[1].name=Disabled Tenant",
+                "gateway.static-policies.tenants[1].enabled=false"
         }
 )
 class RateLimitFilterIntegrationTest {
 
     private static final String VALID_KEY = "test-key";
     private static final String DISABLED_KEY = "disabled-key";
+    private static final String DISABLED_TENANT_KEY = "disabled-tenant-key";
 
     private static final AtomicReference<String> LAST_TENANT_HEADER = new AtomicReference<>();
     private static final AtomicReference<String> LAST_API_KEY_HEADER = new AtomicReference<>();
@@ -59,6 +67,9 @@ class RateLimitFilterIntegrationTest {
         registry.add("gateway.static-policies.api-keys[1].key-hash", () -> ApiKeyHasher.sha256Hex(DISABLED_KEY));
         registry.add("gateway.static-policies.api-keys[1].tenant-id", () -> "tenant-a");
         registry.add("gateway.static-policies.api-keys[1].enabled", () -> "false");
+        registry.add("gateway.static-policies.api-keys[2].key-hash", () -> ApiKeyHasher.sha256Hex(DISABLED_TENANT_KEY));
+        registry.add("gateway.static-policies.api-keys[2].tenant-id", () -> "tenant-disabled");
+        registry.add("gateway.static-policies.api-keys[2].enabled", () -> "true");
         registry.add("gateway.static-policies.policies[0].id", () -> "11111111-1111-1111-1111-111111111111");
         registry.add("gateway.static-policies.policies[0].tenant-id", () -> "tenant-a");
         registry.add("gateway.static-policies.policies[0].algorithm", () -> "TOKEN_BUCKET");
@@ -113,6 +124,39 @@ class RateLimitFilterIntegrationTest {
                 .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(401);
+    }
+
+    @Test
+    void disabledTenantReturns401ProblemJson() {
+        webTestClient.get()
+                .uri("/api/v1/orders")
+                .header("X-API-Key", DISABLED_TENANT_KEY)
+                .header("X-Forwarded-For", "198.51.100.4")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(401);
+    }
+
+    @Test
+    void authenticatedIpRuleIsEnforced() {
+        for (int i = 0; i < 2; i++) {
+            webTestClient.get()
+                    .uri("/api/v1/orders")
+                    .header("X-API-Key", VALID_KEY)
+                    .header("X-Forwarded-For", "203.0.113.55")
+                    .exchange()
+                    .expectStatus().isOk();
+        }
+        webTestClient.get()
+                .uri("/api/v1/orders")
+                .header("X-API-Key", VALID_KEY)
+                .header("X-Forwarded-For", "203.0.113.55")
+                .exchange()
+                .expectStatus().isEqualTo(429)
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().exists("Retry-After");
     }
 
     @Test
